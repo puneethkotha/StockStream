@@ -94,16 +94,18 @@ services:
     build: ./bench
     container_name: ss_detector
     profiles: ["detector"]
+    working_dir: /repo
     environment:
       RW_HOST: risingwave
       RW_PORT: "4566"
+      REPO: /repo
+      PYTHONPATH: /repo
     depends_on:
       risingwave:
         condition: service_healthy
-    command: ["python", "-u", "/work/service.py"]
+    command: ["python", "-u", "detector/service.py"]
     volumes:
-      - ./detector:/work
-      - ./bench:/bench
+      - ./:/repo
     networks: [ss]
 
 volumes:
