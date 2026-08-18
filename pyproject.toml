@@ -1,12 +1,12 @@
 [project]
 name = "stockstream"
-version = "1.0.0"
-description = "Distributed real-time analytics platform for streaming stock market data"
+version = "2.0.0"
+description = "True-streaming market anomaly terminal: event-time materialized views (RisingWave) and drift-adaptive online anomaly detection, backtested"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-authors = [{ name = "StockStream Team" }]
-keywords = ["kafka", "spark", "streaming", "stock", "analytics", "influxdb", "grafana"]
+authors = [{ name = "Puneeth Kotha" }]
+keywords = ["kafka", "redpanda", "risingwave", "streaming", "materialized-views", "anomaly-detection", "river", "stock", "analytics"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -19,12 +19,17 @@ classifiers = [
 dependencies = [
     "confluent-kafka>=2.3.0,<3.0.0",
     "python-dotenv>=1.0.0,<2.0.0",
-    "findspark>=3.0.0",
     "psycopg2-binary>=2.9.0",
-    "influxdb-client>=1.36.0,<2.0.0",
     "yfinance>=0.2.0",
-    "schedule>=1.2.0",
     "pytz>=2023.0",
+]
+
+[project.optional-dependencies]
+# Streaming detector + backtest runtime (containerized via bench/Dockerfile).
+detector = [
+    "pandas>=2.0",
+    "numpy>=1.26,<2.0",
+    "river>=0.21,<0.22",
 ]
 
 [project.urls]

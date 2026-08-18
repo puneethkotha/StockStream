@@ -1,184 +1,113 @@
-version: '3'
-
+# StockStream - true-streaming stack.
+# Redpanda (Kafka API, no Zookeeper) -> RisingWave (single-node: stream
+# processing + Postgres-wire serving in one process) -> Python detector -> UI.
+# This replaces the previous nine-container stack (Kafka+Zookeeper, a
+# master/worker/submit micro-batch trio, InfluxDB, Postgres, Grafana). Stock
+# metadata now lives in a RisingWave table, so the separate time-series and
+# relational database services are gone.
 services:
-  zookeeper:
-    image: wurstmeister/zookeeper
-    container_name: ktech_zookeeper
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    container_name: ss_redpanda
+    command:
+      - redpanda
+      - start
+      - --node-id=0
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --check=false
+      # internal listener for in-cluster clients (RisingWave), external for host (producer)
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:9094
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:9094
+      - --set
+      - redpanda.auto_create_topics_enabled=true
     ports:
-     - "2181:2181"
-    restart: unless-stopped
-    networks:
-      - bridge
+      - "9094:9094"   # host-facing Kafka API (producer uses localhost:9094, unchanged)
+      - "9644:9644"   # admin API
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [ss]
 
-  kafka:
-    image: wurstmeister/kafka
-    container_name: ktech_kafka
-    ports:
-     - "9094:9094"
-    expose:
-     - "9093"
-    environment:
-      KAFKA_ADVERTISED_HOST_NAME: "localhost"
-      KAFKA_ADVERTISED_PORT: "9092"
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
-      KAFKA_CREATE_TOPICS: "stock-general-information:4:1, real-time-stock-prices:4:1"
-      KAFKA_LOG_RETENTION_HOURS: 1
-      KAFKA_LOG_RETENTION_BYTES: 4073741824
-      KAFKA_LOG_SEGMENT_BYTES: 1073741824
-      KAFKA_RETENTION_CHECK_INTERVAL_MS: 300000
-      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,OUTSIDE://0.0.0.0:9094
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,OUTSIDE://localhost:9094
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,OUTSIDE:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-    volumes:
-     - /var/run/docker.sock:/var/run/docker.sock
-    restart: unless-stopped
-    networks:
-      - bridge
-
-  spark-master:
-    image: docker.io/bitnami/spark:3.3
-    container_name: ktech_spark 
-    environment:
-      - SPARK_MODE=master
-      - SPARK_RPC_AUTHENTICATION_ENABLED=no
-      - SPARK_RPC_ENCRYPTION_ENABLED=no
-      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
-      - SPARK_SSL_ENABLED=no
-      - SPARK_USER=spark
-    ports:
-      - "8080:8080"  # Spark Web UI
-      - "7077:7077"
+  # One-shot: create the two topics with the original 4-partition layout so the
+  # producer contract is unchanged.
+  redpanda-init:
+    image: redpandadata/redpanda:v24.2.7
+    container_name: ss_redpanda_init
     depends_on:
-      - kafka  # Ensure Kafka is up before starting Spark
-    volumes:
-      - ./:/app/ # Mount your Spark Streaming app
-    restart: unless-stopped
-    networks:
-      - bridge
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >
+        rpk topic create real-time-stock-prices -p 4 -r 1 --brokers redpanda:9092 || true;
+        rpk topic create stock-general-information -p 4 -r 1 --brokers redpanda:9092 || true;
+        rpk topic list --brokers redpanda:9092
+    restart: "no"
+    networks: [ss]
 
-  spark-submit:
-    image: docker.io/bitnami/spark:3.3
-    container_name: ktech_spark_submit
-    environment:
-      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET}
-      INFLUXDB_MEASUREMENT: ${INFLUXDB_MEASUREMENT}
-      INFLUX_ORG: ${INFLUX_ORG}
-      INFLUX_TOKEN: ${INFLUX_TOKEN}
-    volumes:
-      - ./:/app/
-      - ./packages/postgresql-42.5.4.jar:/opt/bitnami/spark/jars/postgresql-42.5.4.jar
-    command: ["sh", "-c", "pip install -r /app/requirements.txt && tail -f /dev/null"]
+  risingwave:
+    image: risingwavelabs/risingwave:latest  # sha256:4697d18f2fb5626f1607dfe6db099bd00643dcd734ea68e82d9fb2f6ad620ccf
+    container_name: ss_risingwave
+    command: ["single_node", "--store-directory", "/data"]
     depends_on:
-      - spark-master
-    restart: unless-stopped
-    networks:
-      - bridge
-  
-  spark-worker:
-    image: docker.io/bitnami/spark:3.3
-    # environment:
-    #   - SPARK_MODE=worker
-    #   - SPARK_MASTER_URL=spark://spark-master:7077
-    #   - SPARK_WORKER_MEMORY=1G
-    #   - SPARK_WORKER_CORES=1
-    #   - SPARK_RPC_AUTHENTICATION_ENABLED=no
-    #   - SPARK_RPC_ENCRYPTION_ENABLED=no
-    #   - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
-    #   - SPARK_SSL_ENABLED=no
-    #   - SPARK_USER=spark
-    environment:
-      SPARK_MODE: worker
-      SPARK_MASTER_URL: spark://spark-master:7077
-      SPARK_WORKER_MEMORY: 1G
-      SPARK_WORKER_CORES: 1
-      SPARK_RPC_AUTHENTICATION_ENABLED: no
-      SPARK_RPC_ENCRYPTION_ENABLED: no
-      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: no
-      SPARK_SSL_ENABLED: no
-      SPARK_USER: spark
+      redpanda:
+        condition: service_healthy
     ports:
-      - "8081:8081"
-    networks:
-      - bridge
+      - "4566:4566"   # Postgres wire (SQL + serving)
+    volumes:
+      - rw_state:/data   # durable meta + object store => exactly-once state survives restart
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/4566'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [ss]
 
-  postgresql:
-    image: postgres:latest
-    container_name: ktech_postgresql
+  # Live yfinance producer (unchanged data contract). For the reproducible demo,
+  # use the corpus feeder instead (bench/feed_kafka.py) - it replays
+  # bench/replay_corpus.jsonl deterministically.
+  producer:
+    image: ss_bench
+    build: ./bench
+    container_name: ss_producer
+    profiles: ["live"]
     environment:
-      POSTGRES_DB: stock-info
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
-    ports:
-      - "5432:5432"
-    volumes:
-      - ./script/initdb.sql:/docker-entrypoint-initdb.d/init.sql
-    networks:
-      - bridge
-
-  influxdb:
-    image: bitnami/influxdb:2.5.1
-    container_name: influxdb
-    restart: always
-    ports:
-      - 8086:8086
-    volumes:
-      - .\influxdb:/bitnami/influxdb
-    environment:
-      INFLUXDB_ADMIN_USER_PASSWORD: ${INFLUXDB_ADMIN_USER_PASSWORD}
-      INFLUXDB_USER: ${INFLUXDB_USER}
-      INFLUXDB_USER_PASSWORD: ${INFLUXDB_USER_PASSWORD}
-      INFLUXDB_ADMIN_USER_TOKEN: ${INFLUX_TOKEN}
-      INFLUXDB_ORG: ${INFLUX_ORG}
-      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET}
-    networks:
-      - bridge
-  
-  grafana:
-    image: grafana/grafana-oss:8.4.3
-    volumes:
-      - grafana-storage:/var/lib/grafana:rw
+      KAFKA_BOOTSTRAP: redpanda:9092
+      STOCKS: ${STOCKS:-AAPL,MSFT,GOOGL,AMZN,NVDA,TSLA}
     depends_on:
-      - influxdb
-    ports:
-      - 3000:3000
-    networks:
-      - bridge
-
-  stock-python:
-    image: stock-python
-    container_name: stock-python
-    build: ./producer
-    ports:
-     - "5001:5000"
-    depends_on:
-      - postgresql
-    # environment:
-    #   - POSTGRES_USER=admin
-    #   - POSTGRES_PASSWORD=admin
-    #   - POSTGRES_HOST=postgresql
-    #   - POSTGRES_PORT=5432
-    #   - POSTGRES_DBNAME=stock-info
-    #   - STOCKS=AMZN,AAPL,MSFT,GOOGL
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_HOST: ${POSTGRES_HOST}
-      POSTGRES_PORT: ${POSTGRES_PORT}
-      POSTGRES_DBNAME: ${POSTGRES_DBNAME}
-      STOCKS: ${STOCKS}
+      redpanda:
+        condition: service_healthy
+    command: ["python", "-u", "/work/producer_live.py"]
     volumes:
-      - ./logs:/app/logs
-    networks:
-     - bridge
+      - ./bench:/work
+    networks: [ss]
+
+  # Drift-adaptive detector sidecar: reads the features MV over pg-wire, writes
+  # the anomalies table. Enabled with the "detector" profile.
+  detector:
+    image: ss_bench
+    build: ./bench
+    container_name: ss_detector
+    profiles: ["detector"]
+    environment:
+      RW_HOST: risingwave
+      RW_PORT: "4566"
+    depends_on:
+      risingwave:
+        condition: service_healthy
+    command: ["python", "-u", "/work/service.py"]
+    volumes:
+      - ./detector:/work
+      - ./bench:/bench
+    networks: [ss]
 
 volumes:
-  grafana-storage:
+  rw_state:
 
 networks:
-  bridge:
-
-
-
-
+  ss:

@@ -3,12 +3,12 @@
 Phase 0 baseline: run the CURRENT static rules over the replay corpus and record
 the alert set they fire. This is the honest "before" column for the backtest.
 
-The legacy Spark consumer (consumer/consumer.py) applies consumer/alert_rules.py
-AlertEngine to every bar inside foreachBatch. The static rules are pure functions
-of a single bar, so evaluating the same AlertEngine over the corpus reproduces
-exactly the alert set the Spark path would fire - without standing up the
-9-container legacy stack. This script imports the real AlertEngine so the "before"
-numbers come from the shipped code, not a reimplementation.
+The legacy micro-batch consumer applied consumer/alert_rules.py AlertEngine to
+every bar inside foreachBatch. The static rules are pure functions of a single
+bar, so evaluating the same AlertEngine over the corpus reproduces exactly the
+alert set the legacy path would fire - without standing up the 9-container legacy
+stack. This script imports the real AlertEngine so the "before" numbers come from
+the shipped code, not a reimplementation.
 
 Determinism check: the corpus is replayed twice; the fired-alert sequence hash
 must match across passes.
