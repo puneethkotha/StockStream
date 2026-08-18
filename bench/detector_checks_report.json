@@ -1,12 +1,18 @@
 {
   "deterministic_two_runs": true,
-  "band_width_vs_rvol_pearson_r": 0.6804,
-  "band_tracks_volatility_pass": true,
-  "total_adaptive_fires": 53,
-  "total_drift_signals": 72,
-  "regime_change_events": 4,
-  "regime_change_events_with_drift": 4,
+  "band_width_vs_rvol_pearson_r": 0.5968,
+  "band_tracks_volatility_pass": false,
+  "total_adaptive_fires": 38,
+  "total_drift_signals": 68,
+  "regime_change_events": 3,
+  "regime_change_events_with_drift": 3,
   "drift_by_event": [
+    {
+      "symbol": "AAPL",
+      "type": "gap_only",
+      "start": "2024-03-05T14:30:00+00:00",
+      "drift_fired": true
+    },
     {
       "symbol": "AAPL",
       "type": "shock",
@@ -14,10 +20,34 @@
       "drift_fired": true
     },
     {
+      "symbol": "AAPL",
+      "type": "subtle_shock",
+      "start": "2024-03-08T19:29:00+00:00",
+      "drift_fired": false
+    },
+    {
       "symbol": "MSFT",
       "type": "shock",
       "start": "2024-03-04T17:49:00+00:00",
       "drift_fired": true
+    },
+    {
+      "symbol": "MSFT",
+      "type": "subtle_shock",
+      "start": "2024-03-06T16:04:00+00:00",
+      "drift_fired": false
+    },
+    {
+      "symbol": "MSFT",
+      "type": "subtle_shock",
+      "start": "2024-03-08T16:49:00+00:00",
+      "drift_fired": false
+    },
+    {
+      "symbol": "GOOGL",
+      "type": "subtle_shock",
+      "start": "2024-03-04T18:39:00+00:00",
+      "drift_fired": false
     },
     {
       "symbol": "GOOGL",
@@ -39,9 +69,21 @@
     },
     {
       "symbol": "AMZN",
+      "type": "subtle_shock",
+      "start": "2024-03-06T15:29:00+00:00",
+      "drift_fired": false
+    },
+    {
+      "symbol": "AMZN",
       "type": "shock",
       "start": "2024-03-08T17:09:00+00:00",
       "drift_fired": true
+    },
+    {
+      "symbol": "NVDA",
+      "type": "subtle_shock",
+      "start": "2024-03-04T19:59:00+00:00",
+      "drift_fired": false
     },
     {
       "symbol": "NVDA",
@@ -63,10 +105,10 @@
     },
     {
       "symbol": "TSLA",
-      "type": "earnings_gap",
+      "type": "gap_only",
       "start": "2024-03-07T14:30:00+00:00",
       "drift_fired": true
     }
   ],
-  "all_pass": true
+  "all_pass": false
 }

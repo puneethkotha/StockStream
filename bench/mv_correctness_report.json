@@ -8,23 +8,23 @@
   "features_pass": true,
   "features_columns": {
     "sma_5m": {
-      "max_abs_err": 1.8189894035458565e-12,
-      "max_rel_err_above_floor": 2.340731731040361e-15,
+      "max_abs_err": 1.4779288903810084e-12,
+      "max_rel_err_above_floor": 2.1980417239639095e-15,
       "isclose_pass": true
     },
     "sma_20m": {
-      "max_abs_err": 1.8189894035458565e-12,
-      "max_rel_err_above_floor": 1.6251366857918213e-15,
+      "max_abs_err": 9.094947017729282e-13,
+      "max_rel_err_above_floor": 1.9420685079428187e-15,
       "isclose_pass": true
     },
     "vwap_5m": {
-      "max_abs_err": 3.183231456205249e-12,
-      "max_rel_err_above_floor": 4.5277069190432736e-15,
+      "max_abs_err": 1.8189894035458565e-12,
+      "max_rel_err_above_floor": 4.531613694626737e-15,
       "isclose_pass": true
     },
     "rvol_5m": {
-      "max_abs_err": 7.67001207070571e-11,
-      "max_rel_err_above_floor": 1.1108209253340306e-12,
+      "max_abs_err": 3.131446924681258e-16,
+      "max_rel_err_above_floor": 1.4048301255114818e-12,
       "isclose_pass": true
     },
     "vol_mean_20": {
@@ -40,7 +40,7 @@
   },
   "hop_vwap": {
     "closed_windows": 11778,
-    "max_rel_err": 4.931227370853958e-16,
+    "max_rel_err": 0.0,
     "windows_checked": 11741,
     "total_windows_incl_open": 11820,
     "open_windows_held_back_by_watermark": 42
