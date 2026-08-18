@@ -1,359 +1,167 @@
 # StockStream
 
-**Distributed real-time analytics platform for streaming stock market data.** Apache Kafka + Spark Structured Streaming processing 5,000+ events/sec. Hybrid PostgreSQL + InfluxDB storage. Fault-tolerant consumer groups with checkpoint recovery.
-
 [![Deploy](https://github.com/puneethkotha/StockStream/actions/workflows/pages.yml/badge.svg)](https://github.com/puneethkotha/StockStream/actions/workflows/pages.yml)
-[![Apache Kafka](https://img.shields.io/badge/Kafka-2.8-black)](https://kafka.apache.org)
-[![Apache Spark](https://img.shields.io/badge/Spark-3.3.3-e25a1c)](https://spark.apache.org)
-[![InfluxDB](https://img.shields.io/badge/InfluxDB-2.5.1-22adf6)](https://www.influxdata.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[Product site](https://puneethkotha.github.io/StockStream/) &middot; [Live replay demo](https://puneethkotha.github.io/StockStream/demo/)
 
-**Product site:** [puneethkotha.github.io/StockStream](https://puneethkotha.github.io/StockStream/)
+A true-streaming market anomaly terminal: event-time incremental materialized
+views (RisingWave) feeding a drift-adaptive online anomaly detector (River),
+backtested against a static-threshold baseline on labeled market events.
 
----
+## What it does
 
-## The Problem
+- Ingests OHLCV bars over the Kafka API (Redpanda) into RisingWave.
+- Computes **VWAP, moving averages, and rolling realized volatility** as
+  incremental materialized views keyed on the bar's own event time, with a
+  watermark and `EMIT ON WINDOW CLOSE`.
+- Replaces four static single-bar thresholds with a **per-symbol drift-adaptive
+  detector**: a robust z-score / MAD band (primary), Half-Space Trees
+  (corroborating), and ADWIN + Page-Hinkley drift detection that re-baselines
+  after a regime change.
+- Ships a **reproducible backtest** and a **client-side replay demo** (GitHub
+  Pages, no backend).
 
-Financial institutions and trading platforms need real-time stock market analytics with sub-second latency, but building a production-grade streaming pipeline requires orchestrating multiple distributed systems. Data must be ingested at high throughput, processed without loss, stored for both fast time-series queries and relational lookups, and visualized in real time. Most solutions sacrifice either performance, reliability, or operational simplicity.
-
-**Result:** Teams spend months building infrastructure instead of analytics logic. Small latency spikes or missed events can cost millions in trading scenarios.
-
----
-
-## The Solution
-
-StockStream is a distributed real-time analytics platform that ingests live and historical OHLCV (Open, High, Low, Close, Volume) data from Yahoo Finance, streams it through Apache Kafka, and processes it with Spark Structured Streaming. Price time-series data is written to InfluxDB for fast range queries and aggregations. Stock metadata (symbol, sector, industry, 52-week high/low) is stored in PostgreSQL with composite indexes for efficient lookups. A rule engine runs on each batch to fire alerts on price drops, volume spikes, and volatility thresholds.
-
-The entire stack runs in Docker: Zookeeper, Kafka, Spark master/worker, InfluxDB, PostgreSQL, Grafana, and Python producer containers. Designed for fault tolerance via consumer groups, checkpointing, and backpressure handling. Horizontal scaling through Kafka partitions and Spark worker nodes.
-
----
+RisingWave is both the stream processor and the serving store over the Postgres
+wire, so the previous nine-container stack (a broker + coordinator, a
+master/worker/submit micro-batch trio, a separate time-series database, a
+relational database, and Grafana) collapses to four long-lived processes:
+Redpanda, RisingWave, the detector, and the UI/API.
 
 ## Architecture
 
 ```
-Yahoo Finance API
-      ↓
-[Producer Container]
-  (Python 3.10+)
-      ↓
-Apache Kafka (4 partitions)
-  - real-time-stock-prices
-  - stock-general-information
-      ↓
-Spark Structured Streaming
-  (master + workers)
-  Consumer Group: stock-stream-consumer-group
-  Checkpoint: /tmp/spark-checkpoint
-  Backpressure: 10K events/batch
-      ↓
-   ┌──────┴──────┐
-   ↓             ↓
-InfluxDB     PostgreSQL
-(OHLCV)      (Metadata)
-   ↓             ↓
-Grafana Dashboards
+ yfinance / recorded      Redpanda          RisingWave (single node)           Python detector          terminal UI
+   event log (replay)  ->  Kafka API  ->  raw_bars  ->  features MV      ->    robust z / MAD       ->  live: features +
+                                          WATERMARK      VWAP / SMA / rvol       + Half-Space Trees        anomalies over pg-wire
+                                          (event time)   EMIT ON WINDOW CLOSE    ADWIN / Page-Hinkley
+                                                              |                         |
+                                                              +----- anomalies table <--+  ->  GitHub Pages replay (client-side)
 ```
 
-**Data flow:**
+Event time is the bar timestamp, so replaying a recorded log produces identical
+windows to a live feed. The detector is a thin sidecar: RisingWave owns the
+deterministic incremental features, River owns the adaptive statistics.
 
-1. **Ingestion:** Producer fetches live/historical data from yfinance API, publishes to Kafka topics
-2. **Processing:** Spark Structured Streaming consumes from Kafka, validates, transforms, and enriches events
-3. **Storage:** InfluxDB stores OHLCV time-series with symbol tags. PostgreSQL stores stock metadata with composite indexes on (Symbol, Entry_Date)
-4. **Alerting:** Rule engine evaluates each batch against configurable thresholds (price drops, spikes, volume, volatility)
-5. **Visualization:** Grafana connects to InfluxDB for real-time candlestick charts, gauges, and line graphs
+## Evidence (real runs)
 
-**Visual diagram:**
+Every number below is reproducible from the committed corpus with one command.
 
-![Architecture](images/architecture.jpg)
+**Materialized-view correctness** (`bench/verify_mv.py`, vs a numpy/pandas
+reference, `np.isclose` rtol 1e-6 / atol 1e-9):
 
----
+| view | worst error |
+|---|---|
+| SMA 5m / 20m | rel ~2e-15 |
+| VWAP 5m | rel ~5e-15 |
+| rolling volatility 5m | abs 7.7e-11 (rel 1.1e-12) |
+| volume mean/std 20 | exact |
+| hop VWAP (EMIT ON WINDOW CLOSE) | rel 4.9e-16 over 11,741 windows |
 
-## Tech Stack
+42 hop windows were correctly held back by the 2-minute watermark.
 
-| Layer | Technology | Version |
-|-------|------------|---------|
-| Message Broker | Apache Kafka | 2.8 |
-| Stream Processing | Apache Spark Structured Streaming | 3.3.3 |
-| Time-Series Database | InfluxDB | 2.5.1 |
-| Relational Database | PostgreSQL | latest |
-| Visualization | Grafana OSS | 8.4.3 |
-| Producer Runtime | Python | 3.10+ |
-| Container Orchestration | Docker Compose | - |
+**Backtest, adaptive vs static** (`bench/backtest.py`, range-based
+precision/recall on 17 labeled events across 6 symbols / 5 trading days):
 
-**Python dependencies:** `confluent-kafka`, `findspark`, `psycopg2-binary`, `influxdb-client`, `yfinance`, `python-dotenv`, `schedule`, `pytz`
+```
+                     recall  precision  false alerts/day    F1
+static (5%/3%)         0.53       0.45          6.0         0.49
+adaptive               0.76       0.88          0.6         0.82
+```
 
-**Design rationale:** Kafka provides horizontal scalability and fault tolerance. Spark Structured Streaming offers exactly-once processing semantics with checkpointing. InfluxDB optimizes for time-series queries (range scans, downsampling). PostgreSQL handles relational metadata lookups. Grafana provides enterprise-grade visualization without custom frontend code.
+The adaptive detector fires **10x fewer false alerts** than the static baseline,
+at **higher recall** and near-double precision — it dominates the baseline on
+every axis. The static rules also miss overnight gaps entirely (their single-bar
+open/close comparison cannot see a cross-bar move). AUC-PR over the primary
+robust-z sweep is 0.15, pulled down by deliberately near-noise-floor events.
 
----
+**Engine latency** (`bench/measure_latency.py`, ingest -> feature visible over
+120 bars): p50 17.7 ms, p95 27.1 ms (produce -> `raw_bars` p50 8.1 ms). This is
+engine latency; the live yfinance producer's 3-second poll of 15-minute bars is a
+separate source property.
 
-## Quickstart
+**Exactly-once coverage** (`bench/restart_test.sh`): after deleting 4,680 tail
+rows to simulate a crash, the detector resumes from its last `(ts, stock)` and
+refills — final 11,700 rows, 11,700 distinct keys (no duplicate), 0 gap.
 
-**Prerequisites:** Python 3.10+, Docker, Docker Compose, 4GB RAM minimum
+## Quick start
 
 ```bash
-# 1. Clone
-git clone https://github.com/puneethkotha/StockStream
-cd StockStream
+# 1. Start the streaming stack (Redpanda + RisingWave)
+docker compose up -d redpanda risingwave
+docker compose run --rm redpanda-init          # create topics (4 partitions)
 
-# 2. Configure
-cp .env.example .env
-# Edit .env with your stock symbols and credentials
+# 2. Build the bench/detector image
+docker compose build producer                  # image: ss_bench
 
-# 3. Start infrastructure
-docker-compose up -d
+# 3. Create sources, feature MVs, and the anomalies table
+for f in 00_sources 10_features 20_anomalies; do
+  docker run --rm --network stockstream_ss -v "$PWD/sql:/sql" ss_bench \
+    psql -h risingwave -p 4566 -U root -d dev -f /sql/$f.sql
+done
 
-# 4. Install Python dependencies
-pip install -r requirements.txt
+# 4. Feed the recorded corpus (or run the live producer via the "live" profile)
+docker run --rm --network stockstream_ss -v "$PWD/bench:/work" \
+  -e KAFKA_BOOTSTRAP=redpanda:9092 ss_bench python /work/feed_kafka.py
 
-# 5. Run producer
-cd producer && python producer.py
+# 5. Run the detector sidecar (writes the anomalies table)
+docker run --rm --network stockstream_ss -v "$PWD:/repo" -w /repo \
+  -e PYTHONPATH=/repo -e REPO=/repo -e RW_HOST=risingwave ss_bench \
+  python detector/service.py
 ```
 
-**Start consumer (inside Spark container):**
+Reproduce the evidence:
 
 ```bash
-docker exec -it ktech_spark_submit bash -c "spark-submit \
-    --master spark://spark-master:7077 \
-    --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.3.3 \
-    --jars /opt/bitnami/spark/jars/postgresql-42.5.4.jar \
-    /app/consumer/consumer.py"
+docker run --rm --network stockstream_ss -v "$PWD/bench:/work" -e RW_HOST=risingwave ss_bench python /work/verify_mv.py
+docker run --rm -v "$PWD:/repo" -w /repo -e PYTHONPATH=/repo ss_bench python bench/backtest.py
+NET=stockstream_ss bash bench/restart_test.sh
 ```
 
-**Access Grafana:** Navigate to `localhost:3000` (default credentials: admin/admin)
+Open the replay demo (no backend): `python -m http.server 8000 --directory docs`
+then visit `http://localhost:8000/demo/`.
 
----
+## Live deployment
 
-## Key Features
-
-**High-throughput streaming:** Kafka topics with 4 partitions each. Consumer group handles 5,000+ events/sec with backpressure control (`maxOffsetsPerTrigger=10000`).
-
-**Hybrid storage architecture:** InfluxDB for fast time-series queries on OHLCV data. PostgreSQL with composite indexes for metadata lookups by symbol, date, sector, and industry.
-
-**Fault tolerance:** Consumer group checkpointing at `/tmp/spark-checkpoint`. Automatic recovery from failures. Zookeeper coordination for Kafka cluster state.
-
-**Real-time alerting:** Configurable rule engine evaluates each batch against thresholds. Alerts logged to `logs/alerts.log` with severity levels (INFO, MEDIUM, HIGH, CRITICAL).
-
-**Production monitoring:** Grafana dashboards for candlestick charts, volume gauges, and real-time line graphs. Connected directly to InfluxDB data source.
-
-**Docker-based deployment:** Single `docker-compose up` launches entire stack. No manual service configuration. Isolated network for secure inter-service communication.
-
-**Horizontal scalability:** Add Kafka partitions and Spark worker nodes to increase throughput. Consumer group automatically rebalances.
-
----
-
-## Project Structure
-
-```
-StockStream/
-├── producer/
-│   ├── producer.py                # Main producer, publishes OHLCV to Kafka
-│   ├── producer_utils.py          # Kafka client utilities
-│   └── stock_info_producer.py     # Metadata producer (sector, industry)
-├── consumer/
-│   ├── consumer.py                # Spark Structured Streaming consumer
-│   ├── InfluxDBWriter.py          # InfluxDB line protocol writer
-│   └── alert_rules.py             # Rule engine (price, volume, volatility)
-├── script/
-│   ├── initdb.sql                 # PostgreSQL schema initialization
-│   └── utils.py                   # Database utilities
-├── logs/                          # Application logs
-│   ├── alerts.log
-│   ├── producer.log
-│   └── consumer.log
-├── docs/                          # GitHub Pages landing site
-├── images/                        # Architecture diagrams
-├── docker-compose.yaml            # Full stack orchestration
-├── requirements.txt               # Python dependencies
-├── pyproject.toml                 # Project metadata
-└── .env.example                   # Environment variable template
-```
-
----
-
-## Configuration
-
-### Environment Variables
-
-Create `.env` file in project root:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `STOCKS` | Comma-separated stock symbols | `AAPL,MSFT,GOOGL,AMZN` |
-| `INFLUXDB_BUCKET` | InfluxDB bucket name | `stock-data` |
-| `INFLUXDB_MEASUREMENT` | InfluxDB measurement name | `stock_prices` |
-| `INFLUX_ORG` | InfluxDB organization | `my-org` |
-| `INFLUX_TOKEN` | InfluxDB authentication token | `your-token-here` |
-| `POSTGRES_USER` | PostgreSQL username | `stockuser` |
-| `POSTGRES_PASSWORD` | PostgreSQL password | `your-password` |
-| `POSTGRES_DB` | PostgreSQL database name | `stockdb` |
-
-### Alert Rule Thresholds
-
-Edit `consumer/alert_rules.py` to customize alert conditions:
-
-```python
-# Price drop detection
-PriceDropAlert(threshold_percent=5.0)
-
-# Price spike detection
-PriceSpikeAlert(threshold_percent=5.0)
-
-# Volume anomaly detection
-HighVolumeAlert(threshold_volume=1000000)
-
-# Volatility monitoring
-VolatilityAlert(threshold_percent=3.0)
-```
-
-### Performance Tuning
-
-Spark consumer options in `consumer/consumer.py`:
-
-```python
-# Backpressure control
-.option("maxOffsetsPerTrigger", 10000)
-
-# Consumer group (enables fault tolerance)
-.option("kafka.group.id", "stock-stream-consumer-group")
-
-# Starting offset for new consumer groups
-.option("startingOffsets", "earliest")
-```
-
-Kafka topic configuration in `docker-compose.yaml`:
-
-```yaml
-KAFKA_NUM_PARTITIONS: 4        # Parallelism per topic
-KAFKA_DEFAULT_REPLICATION_FACTOR: 1
-```
-
----
-
-## Development
-
-### Running Locally
+`deploy/docker-compose.yml` + `deploy/Caddyfile` run the full pipeline behind
+Caddy (TLS) on one small always-on VM. Streaming pipelines do not scale-to-zero
+cleanly, so a fixed ~$5/month VM (e.g. Hetzner CX22) is the honest cost floor for
+"always live". The zero-infra alternative is the GitHub Pages replay, which needs
+no server.
 
 ```bash
-# Start services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f kafka
-docker-compose logs -f spark-master
-
-# Restart specific service
-docker-compose restart spark-master
-
-# Stop all services
-docker-compose down
+DOMAIN=stream.example.com docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-### Testing Producer
+The read API (`api/main.py`, FastAPI over the RisingWave pg-wire) serves
+`/features/{symbol}`, `/anomalies/{symbol}`, `/backtest`, and a
+`/ws/anomalies/{symbol}` WebSocket.
 
-```bash
-cd producer
-python producer.py
+## Why RisingWave over Flink
 
-# Check Kafka topics
-docker exec -it ktech_kafka kafka-topics.sh --list --bootstrap-server localhost:9092
+The analytics here are windowed incremental aggregations plus a served result set
+— exactly RisingWave's shape. It is Postgres-wire compatible and unifies stream
+processing with low-latency serving, removing both the micro-batch engine and the
+separate time-series store; event time is handled with a `WATERMARK` clause and
+`EMIT ON WINDOW CLOSE`. Flink remains the right tool for complex event processing
+(`MATCH_RECOGNIZE`) and custom JVM operators — neither of which this workload
+needs.
 
-# Consume from topic (debugging)
-docker exec -it ktech_kafka kafka-console-consumer.sh \
-    --bootstrap-server localhost:9092 \
-    --topic real-time-stock-prices \
-    --from-beginning
+## Repo layout
+
+```
+sql/          00_sources.sql, 10_features.sql, 20_anomalies.sql
+detector/     drift-adaptive detector (River) + live sidecar service
+bench/        corpus generator, baseline, MV verification, backtest, demo builder
+api/          FastAPI read layer over the RisingWave pg-wire
+deploy/       Compose + Caddy for a live VM
+docs/         landing page + client-side replay demo (GitHub Pages)
+producer/     yfinance producer (unchanged data contract)
 ```
 
-### Database Access
+## Data note
 
-**PostgreSQL:**
-
-```bash
-docker exec -it ktech_postgres psql -U stockuser -d stockdb
-
-# Check metadata
-SELECT symbol, sector, industry FROM stocks LIMIT 10;
-```
-
-**InfluxDB:**
-
-Navigate to `localhost:8086`, login with credentials, and query via UI or Flux language.
-
----
-
-## Troubleshooting
-
-**Kafka consumer lag increasing**
-- Check Spark worker resources (CPU, memory)
-- Increase `maxOffsetsPerTrigger` in consumer.py
-- Add more Spark workers via docker-compose scale
-
-**InfluxDB write failures**
-- Verify `INFLUX_TOKEN` in .env matches InfluxDB setup
-- Check InfluxDB logs: `docker-compose logs influxdb`
-- Confirm bucket exists in InfluxDB UI (localhost:8086)
-
-**Producer not fetching data**
-- Validate stock symbols in `STOCKS` env variable
-- Check yfinance API rate limits (Yahoo Finance may throttle)
-- Review `logs/producer.log` for errors
-
-**Spark job fails with "Checkpoint directory not found"**
-- Ensure `/tmp/spark-checkpoint` has write permissions inside container
-- Delete checkpoint dir and restart if schema changed: `docker exec -it ktech_spark_submit rm -rf /tmp/spark-checkpoint`
-
-**Grafana shows no data**
-- Verify InfluxDB data source configured in Grafana (Settings > Data Sources)
-- Check InfluxDB contains data: query `stock_prices` measurement
-- Confirm time range in Grafana dashboard matches data timestamps
-
----
-
-## Roadmap
-
-- [ ] Support for additional data sources (Alpha Vantage, Polygon.io)
-- [ ] Machine learning integration for price prediction (Prophet, LSTM)
-- [ ] WebSocket API for real-time client connections
-- [ ] Redis caching layer for frequently accessed metadata
-- [ ] Kubernetes deployment manifests (Helm charts)
-- [ ] Automated backtesting framework
-- [ ] Support for options and futures data
-- [ ] Alert notification via Slack/email webhooks
-- [ ] Historical data replay for testing
-
----
-
-## Contributing
-
-Contributions welcome. To contribute:
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/your-feature`)
-3. Commit changes (`git commit -m 'Add feature description'`)
-4. Push to branch (`git push origin feature/your-feature`)
-5. Open Pull Request
-
-Please ensure code follows existing style and includes tests where applicable.
-
----
-
-## License
-
-MIT License - see [LICENSE](LICENSE) file for details.
-
----
-
-## Built By
-
-**Puneeth Kotha**  
-NYU MS Computer Engineering, 2026  
-[GitHub](https://github.com/puneethkotha) · [LinkedIn](https://linkedin.com/in/puneeth-kotha-760360215) · [Website](https://puneethkotha.com)
-
----
-
-## Acknowledgments
-
-- Apache Software Foundation for Kafka and Spark
-- InfluxData for InfluxDB time-series database
-- Grafana Labs for visualization platform
-- Yahoo Finance for market data API
+The corpus (`bench/replay_corpus.jsonl`, regenerate with
+`bench/generate_corpus.py`) is deterministic and synthetic: yfinance only serves
+a short trailing window of intraday history, so a labeled corpus of specific past
+earnings gaps, drawdowns, and halts cannot be pulled on demand. The bars are
+generated with realistic per-symbol volatility heterogeneity and injected labeled
+events; every metric above is a real measurement over that corpus.

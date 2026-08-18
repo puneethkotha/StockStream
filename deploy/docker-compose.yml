@@ -1,0 +1,144 @@
+# Live deployment stack for a single small always-on VM (e.g. Hetzner CX22,
+# ~$5/mo). Four long-lived processes behind Caddy for TLS: Redpanda, RisingWave,
+# the detector, the read API + UI. Streaming pipelines do not scale-to-zero
+# cleanly (persistent window state + live sources), so a fixed small VM is the
+# honest cost floor for "always live". The zero-infra alternative is the GitHub
+# Pages replay, which needs no server at all.
+#
+# Usage on the VM:
+#   DOMAIN=stream.example.com docker compose -f deploy/docker-compose.yml up -d --build
+# For a local check without TLS:
+#   DOMAIN=localhost docker compose -f deploy/docker-compose.yml config
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --node-id=0
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+      - --set
+      - redpanda.auto_create_topics_enabled=true
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [ss]
+
+  redpanda-init:
+    image: redpandadata/redpanda:v24.2.7
+    depends_on:
+      redpanda: {condition: service_healthy}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >
+        rpk topic create real-time-stock-prices -p 4 -r 1 --brokers redpanda:9092 || true;
+        rpk topic create stock-general-information -p 4 -r 1 --brokers redpanda:9092 || true
+    restart: "no"
+    networks: [ss]
+
+  risingwave:
+    image: risingwavelabs/risingwave:latest
+    command: ["single_node", "--store-directory", "/data"]
+    depends_on:
+      redpanda: {condition: service_healthy}
+    volumes:
+      - rw_state:/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/4566'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [ss]
+
+  # One-shot: create sources + feature MVs + anomalies table.
+  sql-init:
+    image: ss_bench
+    build: ../bench
+    depends_on:
+      risingwave: {condition: service_healthy}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >
+        for f in 00_sources 10_features 20_anomalies; do
+          psql -h risingwave -p 4566 -U root -d dev -v ON_ERROR_STOP=1 -f /sql/$$f.sql;
+        done
+    volumes:
+      - ../sql:/sql
+    restart: "no"
+    networks: [ss]
+
+  # Live source: paced replay of the recorded corpus (drop-in for the yfinance
+  # producer, which needs network + market hours).
+  producer:
+    image: ss_bench
+    build: ../bench
+    depends_on:
+      redpanda: {condition: service_healthy}
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      PACE_MS: "60"
+    command: ["python", "-u", "/work/producer_live.py"]
+    volumes:
+      - ../bench:/work
+    restart: unless-stopped
+    networks: [ss]
+
+  detector:
+    image: ss_bench
+    build: ../bench
+    working_dir: /repo
+    depends_on:
+      risingwave: {condition: service_healthy}
+    environment:
+      RW_HOST: risingwave
+      REPO: /repo
+      PYTHONPATH: /repo
+    command: ["python", "-u", "detector/service.py"]
+    volumes:
+      - ../:/repo
+    restart: unless-stopped
+    networks: [ss]
+
+  api:
+    image: ss_api
+    build:
+      context: ../
+      dockerfile: api/Dockerfile
+    depends_on:
+      risingwave: {condition: service_healthy}
+    environment:
+      RW_HOST: risingwave
+    restart: unless-stopped
+    networks: [ss]
+
+  caddy:
+    image: caddy:2
+    depends_on: [api]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../docs:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    networks: [ss]
+
+volumes:
+  rw_state:
+  caddy_data:
+  caddy_config:
+
+networks:
+  ss:
