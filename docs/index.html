@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="StockStream — Distributed real-time analytics platform for streaming stock market data. Kafka, Spark, InfluxDB, Grafana.">
-  <title>StockStream — Real-Time Stock Analytics Platform</title>
+  <meta name="description" content="StockStream - a true-streaming market anomaly terminal. Redpanda to RisingWave event-time materialized views to a drift-adaptive online detector, backtested. Click-to-run replay, no backend.">
+  <title>StockStream - True-Streaming Anomaly Terminal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -20,8 +20,9 @@
       <div class="nav-links">
         <a href="#features">Features</a>
         <a href="#architecture">Architecture</a>
-        <a href="#quickstart">Quick Start</a>
-        <a href="https://github.com/puneethkotha/StockStream" class="nav-cta">View on GitHub</a>
+        <a href="#evidence">Evidence</a>
+        <a href="demo/">Live Replay</a>
+        <a href="https://github.com/puneethkotha/StockStream" class="nav-cta">GitHub</a>
       </div>
     </nav>
   </header>
@@ -29,124 +30,128 @@
   <main>
     <section class="hero">
       <h1 class="hero-title">
-        Real-Time Stock Analytics<br>
-        <span class="accent">at Scale</span>
+        A market anomaly terminal<br>
+        <span class="accent">that actually streams</span>
       </h1>
       <p class="hero-desc">
-        Distributed event streaming platform that processes thousands of stock events per second. 
-        Kafka · Spark · InfluxDB · Grafana. Production-ready.
+        Redpanda &rarr; RisingWave event-time materialized views (VWAP, moving averages,
+        rolling volatility) &rarr; a drift-adaptive online detector that replaces four
+        static thresholds. Backtested against the static baseline on labeled market events.
       </p>
       <div class="hero-actions">
-        <a href="#quickstart" class="btn btn-primary">Get Started</a>
-        <a href="#architecture" class="btn btn-secondary">View Architecture</a>
+        <a href="demo/" class="btn btn-primary">Open the live replay</a>
+        <a href="#evidence" class="btn btn-secondary">See the numbers</a>
       </div>
       <div class="hero-stats">
         <div class="stat">
-          <span class="stat-value">10K+</span>
-          <span class="stat-label">events/sec</span>
+          <span class="stat-value">27ms</span>
+          <span class="stat-label">p95 ingest&rarr;feature</span>
         </div>
         <div class="stat">
-          <span class="stat-value">&lt;100ms</span>
-          <span class="stat-label">latency</span>
+          <span class="stat-value">10&times;</span>
+          <span class="stat-label">fewer false alerts</span>
         </div>
         <div class="stat">
-          <span class="stat-value">100%</span>
-          <span class="stat-label">open source</span>
+          <span class="stat-value">9&rarr;4</span>
+          <span class="stat-label">services</span>
         </div>
       </div>
+      <p class="hero-fineprint">
+        Measured, not marketed. Latency is engine ingest&rarr;feature over 120 bars
+        (p50 18ms / p95 27ms); the false-alert figure is at higher recall than the
+        static rules. Reproduce every number with one command &mdash; see Evidence.
+      </p>
     </section>
 
     <section id="features" class="section features">
-      <h2 class="section-title">Key Features</h2>
+      <h2 class="section-title">What changed</h2>
       <div class="feature-grid">
         <article class="feature">
           <div class="feature-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
           </div>
-          <h3>Distributed Streaming</h3>
-          <p>Apache Kafka with multi-partition topics, consumer groups, and backpressure control for burst traffic.</p>
+          <h3>Event-time materialized views</h3>
+          <p>VWAP, SMA, and rolling realized volatility maintained incrementally on the bar timestamp with a watermark and EMIT ON WINDOW CLOSE &mdash; verified equal to a numpy reference to 1e-11.</p>
         </article>
         <article class="feature">
           <div class="feature-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l3 8 4-16 3 8h4"/></svg>
           </div>
-          <h3>Hybrid Storage</h3>
-          <p>PostgreSQL for metadata with optimized indexes. InfluxDB for time-series price data and fast aggregations.</p>
+          <h3>Drift-adaptive detection</h3>
+          <p>A per-symbol robust z-score / MAD band, corroborated by Half-Space Trees, with ADWIN + Page-Hinkley re-baselining after a regime change. The band breathes with volatility; the old 5% line does not.</p>
         </article>
         <article class="feature">
           <div class="feature-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           </div>
-          <h3>Rule-Based Alerts</h3>
-          <p>Price drops, spikes, high volume, and volatility alerts. Configurable thresholds and severity levels.</p>
+          <h3>Backtested, not asserted</h3>
+          <p>Range-based precision/recall on a labeled corpus (earnings gaps, drawdowns, halts): the adaptive detector fires 10&times; fewer false alerts than the static rules, at higher recall and near-double precision.</p>
         </article>
         <article class="feature">
           <div class="feature-icon" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
           </div>
-          <h3>Live Dashboards</h3>
-          <p>Grafana dashboards for real-time monitoring, candlestick charts, and trend analysis.</p>
+          <h3>One system, not five</h3>
+          <p>RisingWave is both the stream processor and the serving store over the Postgres wire, so Spark master/worker/submit and the separate InfluxDB aggregation store are gone. Nine containers collapse to four processes.</p>
         </article>
       </div>
     </section>
 
     <section id="architecture" class="section architecture">
       <h2 class="section-title">Architecture</h2>
-      <div class="arch-diagram">
-        <img src="pipeline.svg" alt="StockStream architecture: Yahoo API → Producer → Kafka → Spark Consumer → InfluxDB + PostgreSQL → Grafana">
-      </div>
+      <pre class="arch-ascii">
+ yfinance / recorded        Redpanda            RisingWave (single node)          Python detector           terminal UI
+   event log (replay)  ->  (Kafka API)  ->   raw_bars  ->  features MV     ->    River: robust z/MAD  ->   live: features + anomalies
+                                              WATERMARK      VWAP / SMA / rvol      + Half-Space Trees        over the Postgres wire
+                                              on event time  EMIT ON WINDOW CLOSE   ADWIN / Page-Hinkley
+                                                                  |                        |
+                                                                  +------ anomalies table <-+   ->  GitHub Pages replay (client-side)
+      </pre>
       <p class="arch-caption">
-        End-to-end pipeline: Yahoo Finance API → Kafka → Spark Streaming → InfluxDB &amp; PostgreSQL → Grafana dashboards. Fully containerized with Docker.
+        Event time is the bar's own timestamp, so replaying a recorded log produces
+        identical windows to a live feed. The detector is a thin sidecar: RisingWave
+        owns the incremental numeric features, River owns the adaptive statistics.
       </p>
     </section>
 
-    <section class="section dashboard-preview">
-      <h2 class="section-title">Dashboard Preview</h2>
-      <div class="dashboard-wrap">
-        <img src="images/grafana.jpg" alt="StockStream Grafana dashboard showing real-time MSFT price, volume, candlesticks, and metrics" width="1200" height="auto">
-      </div>
-      <p class="arch-caption">
-        Real-time stock tracking with candlesticks, gauges, and comparative metrics.
-      </p>
-    </section>
-
-    <section id="quickstart" class="section quickstart">
-      <h2 class="section-title">Quick Start</h2>
+    <section id="evidence" class="section quickstart">
+      <h2 class="section-title">Evidence</h2>
       <div class="quickstart-steps">
         <div class="step">
-          <span class="step-num">1</span>
-          <pre><code>docker-compose up -d</code></pre>
-          <p>Start Kafka, Spark, InfluxDB, PostgreSQL, Grafana</p>
+          <span class="step-num">MV</span>
+          <pre><code>python bench/verify_mv.py</code></pre>
+          <p>Materialized views vs a numpy reference: SMA/VWAP to ~1e-15, rolling volatility to 1e-11; hop VWAP to 5e-16 over 11,741 windows; 42 windows correctly held back by the watermark.</p>
         </div>
         <div class="step">
-          <span class="step-num">2</span>
-          <pre><code>pip install -r requirements.txt</code></pre>
-          <p>Install Python dependencies</p>
+          <span class="step-num">BT</span>
+          <pre><code>python bench/backtest.py</code></pre>
+          <p>Static (5%/3%): recall 0.53, precision 0.45, 6.0 false alerts/day. Adaptive: recall 0.76, precision 0.88, 0.6 false alerts/day &mdash; 10&times; fewer at higher recall.</p>
         </div>
         <div class="step">
-          <span class="step-num">3</span>
-          <pre><code>cd producer && python producer.py</code></pre>
-          <p>Run the stock data producer</p>
+          <span class="step-num">EO</span>
+          <pre><code>bash bench/restart_test.sh</code></pre>
+          <p>Exactly-once coverage: crash mid-stream, resume, and the anomalies table has no duplicate and no gap across the boundary.</p>
         </div>
         <div class="step">
-          <span class="step-num">4</span>
-          <pre><code>spark-submit ... consumer/consumer.py</code></pre>
-          <p>Start Spark Streaming consumer (see <a href="https://github.com/puneethkotha/StockStream">README</a>)</p>
+          <span class="step-num">UI</span>
+          <pre><code>open docs/demo/</code></pre>
+          <p>A client-side replay of the recorded log: the adaptive band breathing against the flat static reference, anomaly markers, and the real backtest scoreboard &mdash; no backend.</p>
         </div>
       </div>
     </section>
 
     <section class="section cta">
-      <h2 class="section-title">Ready to stream?</h2>
-      <p>Clone the repository and run with Docker in minutes.</p>
-      <a href="https://github.com/puneethkotha/StockStream" class="btn btn-primary">View on GitHub</a>
+      <h2 class="section-title">See it run</h2>
+      <p>The replay needs nothing but a browser. The live pipeline is a four-container Compose stack.</p>
+      <a href="demo/" class="btn btn-primary">Open the live replay</a>
     </section>
   </main>
 
   <footer class="footer">
-    <p>StockStream — Open source. Built for scale.</p>
+    <p>StockStream &mdash; true streaming, backtested, open source.</p>
     <p class="footer-links">
       <a href="https://github.com/puneethkotha/StockStream">GitHub</a>
+      <a href="demo/">Live Replay</a>
       <a href="https://github.com/puneethkotha/StockStream#readme">README</a>
     </p>
   </footer>

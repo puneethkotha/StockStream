@@ -1,0 +1,19 @@
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Runtime state / data engines
+influxdb/
+logs/*.log
+risingwave-data/
+*.log
+
+# Node / web build caches
+node_modules/

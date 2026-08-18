@@ -1,0 +1,15 @@
+{
+  "bars": 250,
+  "poll_granularity_ms": 2.0,
+  "produce_to_raw_bars_ms": {
+    "p50": 988.0,
+    "p95": 1083.1,
+    "n": 250
+  },
+  "produce_to_features_ms": {
+    "p50": 998.7,
+    "p95": 1105.4,
+    "n": 250
+  },
+  "note": "engine latency (ingest->feature). OVER-window features emit on append (not watermark-gated). Live yfinance producer cadence (3s poll of 15-min bars) is a separate source property."
+}

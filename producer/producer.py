@@ -10,10 +10,13 @@ from logs.logger import setup_logger
 
 from producer_utils import retrieve_real_time_data, get_stock_details
 from script.utils import load_environment_variables
+import os
 load_dotenv()
 
 
-kafka_bootstrap_servers = "localhost:9094"
+# Host runs point at Redpanda's external listener (localhost:9094); in-cluster
+# runs set KAFKA_BOOTSTRAP=redpanda:9092. Topic + schema are unchanged.
+kafka_bootstrap_servers = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9094")
 kafka_config = {
     "bootstrap.servers": kafka_bootstrap_servers,
 }

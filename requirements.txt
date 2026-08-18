@@ -1,22 +1,18 @@
-# StockStream - Production Dependencies
-# Pin versions for reproducible builds
+# StockStream - host/producer dependencies (Python 3.10+).
+# The streaming + detector runtime is containerized; see bench/requirements.txt
+# for the RisingWave-side image (confluent-kafka, pandas, numpy, river, psycopg2).
 
-# Kafka
+# Kafka producer
 confluent-kafka>=2.3.0,<3.0.0
 
-# Configuration
+# Config
 python-dotenv>=1.0.0,<2.0.0
 
-# Spark
-findspark>=3.0.0
-
-# Database
-psycopg2-binary>=2.9.0
-influxdb-client>=1.36.0,<2.0.0
-
-# Data & Scheduling
+# Market data (live producer)
 yfinance>=0.2.0
-schedule>=1.2.0
 
-# Utilities (optional, for type hints)
+# Optional metadata loader into RisingWave over the Postgres wire
+psycopg2-binary>=2.9.0
+
+# Utilities
 pytz>=2023.0

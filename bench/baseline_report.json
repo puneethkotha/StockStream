@@ -1,0 +1,24 @@
+{
+  "corpus": "bench/replay_corpus.jsonl",
+  "bars": 11700,
+  "trading_days": 5,
+  "static_rules": {
+    "PriceDropAlert": "open-vs-close of same bar >= 5%",
+    "PriceSpikeAlert": "close-vs-open of same bar >= 5%",
+    "HighVolumeAlert": "volume >= 1,000,000",
+    "VolatilityAlert": "high-low spread >= 3%"
+  },
+  "alerts_per_rule": {
+    "HighVolumeAlert": 1607,
+    "VolatilityAlert": 106,
+    "PriceDropAlert": 3,
+    "PriceSpikeAlert": 2
+  },
+  "total_static_alerts": 1718,
+  "price_alert_bars": 106,
+  "any_alert_bars": 1662,
+  "price_alerts_per_day": 21.2,
+  "any_alerts_per_day": 332.4,
+  "deterministic_over_two_passes": true,
+  "fired_seq_sha256": "0b8e886d7fbbdfb45cb841af198b2576d913b677a82f0202ef3adc97f55e3596"
+}

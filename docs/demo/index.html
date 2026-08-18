@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StockStream - drift-adaptive anomaly terminal (replay)</title>
+  <meta name="description" content="Client-side replay of the StockStream drift-adaptive anomaly detector vs the static baseline, driven by a recorded event log. No backend.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header class="term-head">
+    <div class="brand">StockStream<span class="dim"> / anomaly terminal</span></div>
+    <div class="controls">
+      <label class="ctl">symbol
+        <select id="symbol"></select>
+      </label>
+      <button id="play" class="btn">Pause</button>
+      <label class="ctl">speed
+        <select id="speed">
+          <option value="1">1x</option>
+          <option value="2" selected>2x</option>
+          <option value="4">4x</option>
+          <option value="8">8x</option>
+        </select>
+      </label>
+      <button id="restart" class="btn">Restart</button>
+      <span class="badge">REPLAY - no backend</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="panel chart-panel">
+      <div class="panel-title">
+        <span id="chart-title">price + adaptive band</span>
+        <span class="legend">
+          <i class="sw price"></i>price
+          <i class="sw band"></i>adaptive band
+          <i class="sw static"></i>static &plusmn;5%
+          <i class="sw mark"></i>anomaly
+        </span>
+      </div>
+      <canvas id="price" height="360"></canvas>
+      <canvas id="rvol" height="96"></canvas>
+      <div class="axis-note">event windows shaded; the amber band breathes with volatility while the grey static reference stays a fixed &plusmn;5%.</div>
+    </section>
+
+    <aside class="panel rail">
+      <div class="panel-title">live readout</div>
+      <dl class="readout">
+        <dt>last</dt><dd id="r-last">-</dd>
+        <dt>vwap 5m</dt><dd id="r-vwap">-</dd>
+        <dt>rvol 5m</dt><dd id="r-rvol">-</dd>
+        <dt>robust z</dt><dd id="r-z">-</dd>
+        <dt>drift</dt><dd id="r-drift">-</dd>
+        <dt>clock</dt><dd id="r-clock">-</dd>
+      </dl>
+      <div class="panel-title">anomaly log</div>
+      <ul id="log" class="log"></ul>
+    </aside>
+
+    <section class="panel scoreboard">
+      <div class="panel-title">backtest: adaptive vs static <span class="dim" id="sb-meta"></span></div>
+      <table id="sb">
+        <thead><tr><th></th><th>recall</th><th>precision</th><th>false alerts/day</th><th>F1</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="sb-note" id="sb-note"></div>
+    </section>
+  </main>
+
+  <footer class="term-foot">
+    <span>Recorded corpus replayed entirely client-side. Detector output precomputed by the real River detector.</span>
+    <a href="../index.html">back to overview</a>
+  </footer>
+
+  <script src="demo.js"></script>
+</body>
+</html>

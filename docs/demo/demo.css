@@ -1,0 +1,136 @@
+:root {
+  --bg: #0B0D10;
+  --surface: #12151A;
+  --muted-surface: #1A1E24;
+  --grid: #232A33;
+  --text: #E6E8EB;
+  --muted: #8A9099;
+  --price: #5B8DEF;
+  --up: #3FB950;
+  --down: #E5534B;
+  --amber: #F0A93B;
+  --static: #4A525C;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --sans: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.term-head, .term-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--grid);
+  flex-wrap: wrap;
+}
+.term-foot {
+  border-top: 1px solid var(--grid);
+  border-bottom: none;
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.term-foot a { color: var(--price); text-decoration: none; }
+
+.brand { font-weight: 600; letter-spacing: -0.01em; }
+.dim { color: var(--muted); font-weight: 400; }
+
+.controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ctl { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+select, .btn {
+  background: var(--muted-surface);
+  color: var(--text);
+  border: 1px solid var(--grid);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn:hover, select:hover { border-color: var(--muted); }
+.badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 4px;
+  padding: 3px 8px;
+  opacity: 0.85;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  grid-template-areas: "chart rail" "score score";
+  gap: 16px;
+  padding: 16px 20px;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+}
+.chart-panel { grid-area: chart; }
+.rail { grid-area: rail; }
+.scoreboard { grid-area: score; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--grid);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+canvas { width: 100%; display: block; }
+#rvol { margin-top: 6px; }
+.axis-note { color: var(--muted); font-size: 11px; margin-top: 8px; }
+
+.legend { display: flex; gap: 12px; align-items: center; font-size: 11px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.sw { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
+.sw.price { background: var(--price); }
+.sw.band { background: var(--amber); height: 10px; opacity: 0.35; }
+.sw.static { background: var(--static); height: 0; border-top: 2px dashed var(--static); }
+.sw.mark { background: var(--amber); width: 8px; height: 8px; border-radius: 50%; }
+
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin-bottom: 16px; }
+.readout dt { color: var(--muted); font-size: 12px; }
+.readout dd { font-family: var(--mono); font-weight: 500; text-align: right; }
+#r-drift.on { color: var(--amber); }
+
+.log { list-style: none; font-family: var(--mono); font-size: 12px; max-height: 220px; overflow-y: auto; }
+.log li { padding: 3px 0; border-bottom: 1px solid var(--grid); color: var(--muted); }
+.log li .sym { color: var(--amber); }
+.log li .px { color: var(--text); }
+
+.scoreboard table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
+.scoreboard th { text-align: right; color: var(--muted); font-weight: 500; padding: 6px 12px; font-size: 11px; text-transform: uppercase; }
+.scoreboard th:first-child { text-align: left; }
+.scoreboard td { text-align: right; padding: 6px 12px; border-top: 1px solid var(--grid); }
+.scoreboard td:first-child { text-align: left; color: var(--muted); }
+.scoreboard tr.adaptive td { color: var(--text); }
+.scoreboard tr.adaptive td:first-child { color: var(--amber); }
+.sb-note { color: var(--muted); font-size: 12px; margin-top: 10px; font-family: var(--mono); }
+
+@media (max-width: 860px) {
+  .grid { grid-template-columns: 1fr; grid-template-areas: "chart" "rail" "score"; }
+}

@@ -1,0 +1,15 @@
+# Detector operating knobs. K is the band width in scaled deviations (the value
+# the backtest sweeps); decay_halflife is the EW half-life in bars. Everything
+# else is a fixed structural default.
+k: 4.0
+decay_halflife: 20
+
+# structural defaults (rarely touched)
+robust_window: 120
+hst_q: 0.92
+hst_trees: 25
+hst_height: 8
+hst_window: 250
+drift_boost_steps: 15
+fast_halflife: 6
+seed: 42
